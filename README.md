@@ -56,8 +56,8 @@ All the numbers are in `THRESHOLDS` in `src/analysis/classify.ts`. Tune them unt
 ### Testing the analysis without the UI
 
 ```bash
-npm run test:analysis                  # Morphy's Opera Game (Qb8+ should be Briljant)
-npm run test:analysis -- game.pgn 16   # your own game at depth 16
+bun run test:analysis                  # Morphy's Opera Game (Qb8+ should be Briljant)
+bun run test:analysis -- game.pgn 16   # your own game at depth 16
 ```
 
 This prints every move with its label, win % before→after, the best move, and the summary.
@@ -74,7 +74,7 @@ Chess.com's model isn't public, so `rating.ts` starts with a rough table (accura
 
 ```bash
 git clone --depth 1 https://github.com/lichess-org/chess-openings ../chess-openings
-npm run openings -- ../chess-openings
+bun run openings -- ../chess-openings
 ```
 
 ## License
