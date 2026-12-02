@@ -13,8 +13,8 @@ Everything runs on the user's machine (Stockfish 19 lite, WebAssembly), so there
 ## Getting started
 
 ```bash
-npm install        # also copies Stockfish into public/stockfish
-npm run dev        # http://localhost:5173
+bun install        # also copies Stockfish into public/stockfish
+bun run dev        # http://localhost:5173
 ```
 
 Push to a public GitHub repo, import it in Vercel, and it deploys as-is. `vercel.json` sets the headers that turn on multi-threaded Stockfish.
