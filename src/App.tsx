@@ -6,14 +6,13 @@ import { loadOpeningBook } from './analysis/openings'
 import type { GameReview } from './analysis/types'
 import { getEngine } from './engine/browserEngine'
 import { BoardView } from './components/BoardView'
-import { CoachPanel } from './components/CoachPanel'
+import { CoachPanel, type LineKind, type LinePreview } from './components/CoachPanel'
 import { EvalGraph } from './components/EvalGraph'
 import { ImportPanel } from './components/ImportPanel'
 import { MoveList } from './components/MoveList'
 import { Summary } from './components/Summary'
 
 type Phase = 'import' | 'ready' | 'analysing' | 'summary' | 'review'
-type Preview = { line: 'best' | 'reply'; index: number } | null
 
 const START_FEN = new Chess().fen()
 const DEPTHS = [14, 16, 18]
@@ -29,7 +28,8 @@ export default function App() {
   const [engineInfo, setEngineInfo] = useState('')
   const [review, setReview] = useState<GameReview | null>(null)
   const [ply, setPly] = useState(0)
-  const [preview, setPreview] = useState<Preview>(null)
+  const [preview, setPreview] = useState<LinePreview | null>(null)
+  const [playing, setPlaying] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const abortRef = useRef<AbortController | null>(null)
 
@@ -91,17 +91,56 @@ export default function App() {
   const goTo = useCallback(
     (p: number) => {
       setPreview(null)
+      setPlaying(false)
       setPly(Math.max(0, Math.min(total, p)))
     },
     [total],
   )
 
-  // Keyboard navigation
+  const move = review && ply > 0 ? review.moves[ply - 1] : null
+  const lineMoves = (kind: LineKind) => (move ? (kind === 'best' ? move.bestLine : move.replyLine) : [])
+  const previewLength = preview ? lineMoves(preview.line).length : 0
+
+  /** Step inside the line being previewed (-1 = its starting position). */
+  const stepLine = useCallback(
+    (delta: number) => {
+      setPreview((p) => (p ? { ...p, index: Math.max(-1, Math.min(previewLength - 1, p.index + delta)) } : p))
+    },
+    [previewLength],
+  )
+
+  const playLine = (kind: LineKind) => {
+    if (preview?.line === kind && playing) {
+      setPlaying(false)
+      return
+    }
+    // Restart from the beginning unless we're paused somewhere in the middle of this line
+    if (preview?.line !== kind || preview.index >= lineMoves(kind).length - 1) setPreview({ line: kind, index: -1 })
+    setPlaying(true)
+  }
+
+  // Autoplay: one move every 0.9 s, stop at the end of the line
+  useEffect(() => {
+    if (!playing || !preview) return
+    const atEnd = preview.index >= previewLength - 1
+    const t = setTimeout(() => (atEnd ? setPlaying(false) : stepLine(1)), preview.index === -1 ? 600 : 900)
+    return () => clearTimeout(t)
+  }, [playing, preview, previewLength, stepLine])
+
+  // Keyboard navigation: arrows move through the line when one is open, otherwise through the game
   useEffect(() => {
     if (phase !== 'review') return
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).tagName === 'TEXTAREA' || (e.target as HTMLElement).tagName === 'INPUT') return
-      if (e.key === 'ArrowLeft') goTo(ply - 1)
+      if (preview) {
+        if (e.key === 'ArrowLeft') stepLine(-1)
+        else if (e.key === 'ArrowRight') stepLine(1)
+        else if (e.key === 'Escape') {
+          setPreview(null)
+          setPlaying(false)
+        } else return
+        setPlaying(false)
+      } else if (e.key === 'ArrowLeft') goTo(ply - 1)
       else if (e.key === 'ArrowRight') goTo(ply + 1)
       else if (e.key === 'Home') goTo(0)
       else if (e.key === 'End') goTo(total)
@@ -110,9 +149,7 @@ export default function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [phase, ply, total, goTo])
-
-  const move = review && ply > 0 ? review.moves[ply - 1] : null
+  }, [phase, ply, total, goTo, preview, stepLine])
 
   // What the board shows: the game position, or a position inside an engine line
   const board = useMemo(() => {
@@ -125,7 +162,17 @@ export default function App() {
       const c = new Chess(preview.line === 'best' ? move.fenBefore : move.fenAfter)
       let last: { from: string; to: string } | undefined
       for (const san of line.slice(0, preview.index + 1)) last = c.move(san)
-      return { fen: c.fen(), whiteWin: pos.whiteWin, evalText: pos.display, arrows: [], lastMove: last }
+      // Arrow showing the next move of the line
+      const arrows: Arrow[] = []
+      const next = line[preview.index + 1]
+      if (next) {
+        const peek = new Chess(c.fen()).move(next)
+        arrows.push({ startSquare: peek.from, endSquare: peek.to, color: 'rgba(92,139,214,0.85)' })
+      }
+      // A line keeps the evaluation it started with (that's what best play means)
+      const lineWin = preview.line === 'best' ? review.positions[ply - 1].whiteWin : pos.whiteWin
+      const lineEval = (preview.line === 'best' ? move.bestLineEval : move.replyLineEval) ?? pos.display
+      return { fen: c.fen(), whiteWin: lineWin, evalText: lineEval, arrows, lastMove: last }
     }
     const arrows: Arrow[] = []
     if (move?.bestUci && move.bestUci !== move.uci && !['book', 'forced'].includes(move.label)) {
@@ -139,6 +186,13 @@ export default function App() {
       lastMove: move ? { from: move.from, to: move.to, label: move.label } : undefined,
     }
   }, [review, ply, preview, move, startFen])
+
+  const lineBanner =
+    preview && move
+      ? `${preview.line === 'best' ? `Alternativ linje: ${move.bestSan} i stedet for ${move.san}` : `Linje etter ${move.san}`} — ${
+          preview.index === -1 ? 'startstilling' : `trekk ${preview.index + 1} av ${previewLength}`
+        }`
+      : null
 
   const title = headers.White ? `${headers.White} – ${headers.Black}` : 'Parti'
 
@@ -154,6 +208,19 @@ export default function App() {
       <main className="layout">
         <section className="left">
           <PlayerStrip name={orientation === 'white' ? headers.Black : headers.White} elo={orientation === 'white' ? headers.BlackElo : headers.WhiteElo} />
+          {lineBanner && (
+            <div className="line-banner">
+              <span>{lineBanner}</span>
+              <button
+                onClick={() => {
+                  setPreview(null)
+                  setPlaying(false)
+                }}
+              >
+                Tilbake til partiet ✕
+              </button>
+            </div>
+          )}
           <BoardView
             fen={board.fen}
             orientation={orientation}
@@ -230,9 +297,13 @@ export default function App() {
             <>
               <CoachPanel
                 move={move}
-                previewLine={preview?.line ?? null}
-                previewIndex={preview?.index ?? null}
-                onPreview={(line, index) => setPreview({ line, index })}
+                preview={preview}
+                playing={playing}
+                onPreview={(p) => {
+                  setPlaying(false)
+                  setPreview(p)
+                }}
+                onPlay={playLine}
               />
               <div className="panel tight">
                 <EvalGraph review={review} ply={ply} onSelect={goTo} />
@@ -246,11 +317,6 @@ export default function App() {
                     ⇅
                   </button>
                 </div>
-                {preview && (
-                  <button className="ghost wide" onClick={() => setPreview(null)}>
-                    Tilbake til partiet
-                  </button>
-                )}
                 <button className="ghost wide" onClick={() => setPhase('summary')}>
                   Oversikt
                 </button>

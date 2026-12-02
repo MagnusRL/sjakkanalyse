@@ -5,7 +5,9 @@ Game review for your own chess games, in the browser. Import a game from PGN, Ch
 - **Move labels** (in Norwegian): Briljant, Flott trekk, Beste, Utmerket, Bra, Bok, Tvunget, Unøyaktig, Feil, Bom, Bukk
 - **Accuracy** per player (Lichess method)
 - **"Spilte som"**: estimated playing strength for this game
-- **Move-by-move review**: best-move arrow, the engine's best line, and the opponent's best reply after a mistake. Click any move in a line to see it on the board.
+- **Move-by-move review**: best-move arrow, plus a **line explorer**. For every move you can play out
+  *the line you should have played* and *what the opponent can do now* move by move (▶ autoplay or ← →),
+  with a one-line summary of where it ends ("Svart setter matt i 3", "Hvit har vunnet et tårn" …).
 - Eval bar, clickable eval graph, keyboard navigation (← → Home End)
 
 Everything runs on the user's machine (Stockfish 19 lite, WebAssembly), so there are no server costs.
@@ -40,18 +42,36 @@ src/
 
 Every position is analysed with MultiPV 2 (the best and second-best move). Each move is scored by **how much win % it gave away** from the mover's point of view:
 
-| Label | Rule (default) |
+| Label | Rule (current defaults) |
 | --- | --- |
 | Bok | position is in the opening book (and you haven't left book yet) |
-| Tvunget | only legal move |
+| Tvunget | only legal move (counts as "Best" when comparing with Chess.com) |
 | Beste | same as the engine's best move |
-| Utmerket / Bra | loss < 2 / < 5 |
-| Unøyaktig / Feil / Bukk | loss < 10 / < 20 / ≥ 20 |
-| Briljant | (near) best move that sacrifices ≥ 2 points of material that wasn't already hanging, and you're still OK afterwards |
-| Flott trekk | best move, the second-best is ≥ 15 worse, and it isn't just a recapture or mate-in-1 |
-| Bom | the opponent just made a mistake and you gave back the advantage without actually losing |
+| Utmerket / Bra | loss < 2 / < 6 |
+| Unøyaktig / Feil / Bukk | loss < 8 / < 20 / ≥ 20 |
+| Briljant | (near) best move that sacrifices material that wasn't already hanging (exchange or more, checked with a static exchange evaluation), and you're still OK afterwards |
+| Flott trekk | best move, the second-best is ≥ 10 worse, not escaping check, not a plain recapture or mate-in-1 |
+| Bom | the opponent just gave away ≥ 10 and you gave it back (mistake or worse) without falling below where you were before their error |
 
-All the numbers are in `THRESHOLDS` in `src/analysis/classify.ts`. Tune them until the labels feel right.
+All the numbers are in `THRESHOLDS` in `src/analysis/classify.ts`.
+
+**Accuracy** uses Lichess's per-move curve, made 4× stricter, and a plain average per player (`src/analysis/accuracy.ts`). **Spilte som** is a lookup table from accuracy (`src/analysis/rating.ts`). Both are tuned against Chess.com reviews (see Calibration).
+
+## Calibration against Chess.com
+
+`calibration/games/` holds games together with Chess.com's review of them (accuracy, game rating, label counts and any per-move labels we know).
+
+```bash
+bun run calibrate          # compare everything at depth 16
+bun run calibrate -- -v    # also list every move
+bun run calibrate -- 18    # at depth 18
+```
+
+The first run for a game analyses it with Stockfish and caches the result in `calibration/cache/`. After that the script takes under a second, so you can change `THRESHOLDS`, `ACCURACY_CURVE` or `ACCURACY_TABLE` and rerun right away. It prints the label counts side by side, every disagreement (with win % before→after and the gap to the second-best move), and the rating data points.
+
+**To add a game:** copy a JSON file in `calibration/games/`, then paste the PGN and Chess.com's numbers. `moves` maps ply → label (ply 1 = White's first move, 2 = Black's first move, …). Only list the labels you actually know.
+
+Status after game 1 (2026-12-01, Dutch Defense): 19/28 known move labels agree (12/28 before tuning). The label counts are close for both sides, and "Spilte som" gives 350/900 against Chess.com's 350/950. Our accuracy comes out ~9 points above Chess.com's but ranks the players the same way. Depth 16 agreed better than depth 18, so engine noise is a real part of what's left. More games are needed before trusting any of this.
 
 ### Testing the analysis without the UI
 
@@ -61,14 +81,6 @@ bun run test:analysis -- game.pgn 16   # your own game at depth 16
 ```
 
 This prints every move with its label, win % before→after, the best move, and the summary.
-
-### Calibrating "Spilte som"
-
-Chess.com's model isn't public, so `rating.ts` starts with a rough table (accuracy → rating) blended with an ACPL formula. To make it better:
-
-1. Download a few hundred of your own games plus others' (the Chess.com/Lichess APIs give you PGNs with ratings).
-2. Run them through `analyseGame` (see `scripts/test-analysis.ts`) and save `accuracy`, `acpl` and the real rating.
-3. Fit a curve (rating as a function of accuracy) and replace `ACCURACY_TABLE`.
 
 ### Updating the opening book
 

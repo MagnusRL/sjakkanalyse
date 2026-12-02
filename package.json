@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "lint": "oxlint",
     "openings": "tsx scripts/build-openings.ts",
-    "test:analysis": "tsx scripts/test-analysis.ts"
+    "test:analysis": "tsx scripts/test-analysis.ts",
+    "calibrate": "tsx scripts/calibrate.ts"
   },
   "dependencies": {
     "chess.js": "^1.4.0",

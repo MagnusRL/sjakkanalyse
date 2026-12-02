@@ -481,16 +481,6 @@ h2 {
   line-height: 1.45;
 }
 
-.line {
-  margin-top: 0.8rem;
-}
-
-.line-title {
-  font-size: 0.8rem;
-  color: var(--muted);
-  margin-bottom: 0.3rem;
-}
-
 .line-moves {
   display: flex;
   flex-wrap: wrap;
@@ -590,4 +580,78 @@ h2 {
 .footer {
   margin-top: 2rem;
   text-align: center;
+}
+
+/* ---------- Line explorer ---------- */
+.line {
+  margin-top: 0.8rem;
+  padding: 0.6rem;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+}
+
+.line.active {
+  border-color: #5c8bd6;
+  background: rgba(92, 139, 214, 0.08);
+}
+
+.line-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 0.3rem;
+}
+
+.line-head .line-title {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text);
+  margin: 0;
+}
+
+.line-eval {
+  font-size: 0.78rem;
+  font-weight: 700;
+  background: var(--panel-2);
+  border-radius: 4px;
+  padding: 0.1rem 0.4rem;
+}
+
+.line-outcome {
+  margin: 0 0 0.45rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.line-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 0.5rem;
+}
+
+.small-btn {
+  padding: 0.3rem 0.7rem;
+  font-size: 0.82rem;
+}
+
+.line-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  margin-left: 2.1rem;
+  padding: 0.4rem 0.6rem;
+  border-radius: 6px;
+  background: rgba(92, 139, 214, 0.18);
+  border: 1px solid #5c8bd6;
+  font-size: 0.85rem;
+}
+
+.line-banner button {
+  background: transparent;
+  border: none;
+  color: var(--text);
+  font-size: 0.8rem;
+  white-space: nowrap;
 }

@@ -8,14 +8,18 @@ import { sacrificeSize } from './material'
  * labels "feel" right.
  */
 export const THRESHOLDS = {
-  /** Max loss for each label. Above `mistake` = blunder ("bukk"). */
+  /**
+   * Max loss for each label. Above `mistake` = blunder ("bukk").
+   * Calibrated against Chess.com (calibration/games): they call smaller
+   * losses "Feil" than Lichess-style 10/20 limits would, so mistake starts at 8.
+   */
   excellent: 2,
-  good: 5,
-  inaccuracy: 10,
+  good: 6,
+  inaccuracy: 8,
   mistake: 20,
 
   /** Great move: the 2nd best move must be at least this much worse. */
-  greatGap: 15,
+  greatGap: 10,
   /** Great move: not given if the 2nd best move keeps at least this win%. */
   greatAlternativeCap: 85,
 
@@ -28,10 +32,14 @@ export const THRESHOLDS = {
   /** Brilliant isn't given if *every* reasonable move already wins this much. */
   alreadyWinning: 97,
 
-  /** Miss: opponent's previous move lost at least this much… */
+  /** Miss: the opponent's previous move gave away at least this much… */
   missOpponentLoss: 10,
-  /** …and you gave most of it back, but you're not actually losing now. */
-  missMinWinAfter: 35,
+  /**
+   * …your move gave it back (mistake or worse), but you ended up no more than
+   * this much below where you were *before* their error. If you fell further,
+   * your move also hurt you on its own → mistake/bukk instead.
+   */
+  missTolerance: 5,
 }
 
 export interface ClassifyInput {
@@ -59,6 +67,10 @@ export interface ClassifyInput {
   to: string
   /** How much win% the opponent's previous move gave away */
   previousOpponentLoss: number
+  /** Opponent's win% before their previous move (null on the first move) */
+  previousOpponentWinBefore: number | null
+  /** Was the mover in check before the move? */
+  inCheck: boolean
 }
 
 export function classifyMove(i: ClassifyInput): LabelKey {
@@ -92,7 +104,8 @@ export function classifyMove(i: ClassifyInput): LabelKey {
   }
 
   // --- Flott trekk: the only move that keeps the position ---
-  if (base === 'best' && i.secondWin !== null && !i.isCheckmate) {
+  // (Escaping check is excluded: "find the only safe square" isn't great on Chess.com either.)
+  if (base === 'best' && i.secondWin !== null && !i.isCheckmate && !i.inCheck) {
     const gap = i.winBefore - i.secondWin
     const simpleRecapture = i.captured !== undefined && i.previousCaptureSquare === i.to
     // If the 2nd best move still wins comfortably, finding the best one isn't "great"
@@ -100,11 +113,12 @@ export function classifyMove(i: ClassifyInput): LabelKey {
     if (gap >= T.greatGap && !simpleRecapture && !alternativeStillWins) return 'great'
   }
 
-  // --- Bom: the opponent just erred and you didn't punish it ---
+  // --- Bom: the opponent just erred and you let the chance slip ---
   if (
     (base === 'mistake' || base === 'blunder') &&
     i.previousOpponentLoss >= T.missOpponentLoss &&
-    i.winAfter >= T.missMinWinAfter
+    i.previousOpponentWinBefore !== null &&
+    i.winAfter >= 100 - i.previousOpponentWinBefore - T.missTolerance
   ) {
     return 'miss'
   }

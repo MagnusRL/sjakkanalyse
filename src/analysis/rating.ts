@@ -1,48 +1,37 @@
 /**
- * "Spilte som" – estimated playing strength for one game.
+ * "Spilte som" – estimated playing strength for one game, from accuracy.
  *
- * Chess.com's Game Rating model is private, so this is a starting point:
- * an average of two rough mappings (accuracy → rating, ACPL → rating).
- * The plan is to recalibrate ACCURACY_TABLE by analysing a few hundred games
- * where the players' real ratings are known (see README).
+ * Chess.com's Game Rating model is private, so this is a calibration table:
+ * [our accuracy, Chess.com game rating], linear in between.
+ * Low end: calibration/games (Chess.com reviews). High end: master games.
+ * Re-fit as more games are added – `npm run calibrate` prints the data points.
  */
-
-/** [accuracy, rating] points, linear interpolation in between. */
 export const ACCURACY_TABLE: [number, number][] = [
-  [30, 100],
-  [45, 350],
-  [55, 600],
-  [65, 900],
-  [72, 1150],
-  [78, 1400],
-  [83, 1650],
-  [87, 1900],
-  [91, 2200],
-  [94, 2450],
-  [97, 2750],
+  [45, 100],
+  [60, 150],
+  [68, 350],
+  [80, 950],
+  [86, 1450],
+  [91, 1950],
+  [95, 2400],
+  [98, 2800],
   [100, 3100],
 ]
 
-function fromAccuracy(acc: number): number {
+export function estimateRating(accuracy: number): number {
   const t = ACCURACY_TABLE
-  if (acc <= t[0][0]) return t[0][1]
-  for (let k = 1; k < t.length; k++) {
-    if (acc <= t[k][0]) {
-      const [a0, r0] = t[k - 1]
-      const [a1, r1] = t[k]
-      return r0 + ((acc - a0) / (a1 - a0)) * (r1 - r0)
+  let est = t[t.length - 1][1]
+  if (accuracy <= t[0][0]) est = t[0][1]
+  else {
+    for (let k = 1; k < t.length; k++) {
+      if (accuracy <= t[k][0]) {
+        const [a0, r0] = t[k - 1]
+        const [a1, r1] = t[k]
+        est = r0 + ((accuracy - a0) / (a1 - a0)) * (r1 - r0)
+        break
+      }
     }
   }
-  return t[t.length - 1][1]
-}
-
-/** Common rough fit: rating ≈ 3100 · e^(−0.01 · ACPL) */
-function fromAcpl(acpl: number): number {
-  return 3100 * Math.exp(-0.01 * acpl)
-}
-
-export function estimateRating(accuracy: number, acpl: number): number {
-  const est = 0.6 * fromAccuracy(accuracy) + 0.4 * fromAcpl(acpl)
   return Math.round(Math.max(100, Math.min(3200, est)) / 50) * 50
 }
 

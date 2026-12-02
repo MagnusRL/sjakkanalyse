@@ -1,12 +1,16 @@
 import type { Score } from '../engine/uci'
 
 /**
- * Converts an engine evaluation into winning chances (0–100).
- * Same logistic curve Lichess uses (fitted on real games).
+ * Steepness of the eval → win% curve. 0.00368 is Lichess' fit (all ratings).
+ * A flatter curve (smaller k) means an advantage is worth less – closer to how
+ * lower-rated games actually go. Tuned in scripts/calibrate.ts.
  */
+export const WIN_CURVE = { k: 0.00368208 }
+
+/** Converts an engine evaluation into winning chances (0–100). */
 export function winPercentFromCp(cp: number): number {
   const c = Math.max(-1000, Math.min(1000, cp))
-  return 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * c)) - 1)
+  return 50 + 50 * (2 / (1 + Math.exp(-WIN_CURVE.k * c)) - 1)
 }
 
 export function winPercent(score: Score): number {

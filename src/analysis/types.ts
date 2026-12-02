@@ -46,8 +46,14 @@ export interface MoveReview {
   bestSan: string | null
   /** Engine's best line from the position before the move (SAN) */
   bestLine: string[]
-  /** Opponent's best answer to the move that was played (SAN) */
+  /** Eval at the end of the best line, e.g. "+2.1" */
+  bestLineEval?: string
+  /** Plain-language summary of where the best line leads */
+  bestLineOutcome?: string
+  /** Opponent's best answer to the move that was played, and the continuation (SAN) */
   replyLine: string[]
+  replyLineEval?: string
+  replyLineOutcome?: string
   opening?: string
 }
 

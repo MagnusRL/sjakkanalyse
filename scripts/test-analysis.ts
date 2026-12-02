@@ -4,11 +4,9 @@
  *   npm run test:analysis -- game.pgn 16  # your own PGN, depth 16
  */
 import { readFileSync } from 'node:fs'
-import { createRequire } from 'node:module'
 import { analyseGame } from '../src/analysis/analyseGame.ts'
 import { LABELS } from '../src/analysis/labels.ts'
-import { positionKey } from '../src/analysis/hash.ts'
-import { UciEngine } from '../src/engine/uci.ts'
+import { loadBook, startEngine } from './lib/node.ts'
 
 const OPERA = `[Event "Paris"]
 [White "Paul Morphy"]
@@ -22,21 +20,9 @@ const OPERA = `[Event "Paris"]
 const pgn = process.argv[2] ? readFileSync(process.argv[2], 'utf8') : OPERA
 const depth = Number(process.argv[3] ?? 16)
 
-// The WASM engine doesn't hold the Node event loop open on its own
-const keepAlive = setInterval(() => {}, 1000)
-
-const require = createRequire(import.meta.url)
-let engine: UciEngine
-const sf = require('stockfish')('lite-single', (line: string) => engine.handleLine(line))
-engine = new UciEngine((cmd) => sf.processCommand(cmd))
-await engine.init()
-
-const data = JSON.parse(readFileSync(new URL('../src/data/openings.json', import.meta.url), 'utf8'))
-const set = new Set<string>(data.book)
-const book = { has: (f: string) => set.has(positionKey(f)), name: (f: string) => data.names[positionKey(f)] }
-
+const { engine, close } = await startEngine()
 const t0 = Date.now()
-const review = await analyseGame(pgn, engine, book, {
+const review = await analyseGame(pgn, engine, loadBook(), {
   depth,
   onProgress: (d, t) => process.stdout.write(`\r${d}/${t}`),
 })
@@ -53,6 +39,5 @@ for (const s of [review.white, review.black]) {
   console.log(`\n${s.name} (${s.rating ?? '?'}): accuracy ${s.accuracy.toFixed(1)}, ACPL ${s.acpl.toFixed(0)}, spilte som ~${s.estimatedRating}${s.reliable ? '' : ' (usikkert)'}`)
   console.log('  ' + Object.entries(s.counts).filter(([, c]) => c).map(([k, c]) => `${LABELS[k as keyof typeof LABELS].name}: ${c}`).join(', '))
 }
-clearInterval(keepAlive)
-sf.terminate?.()
+close()
 process.exit(0)

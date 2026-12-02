@@ -2,11 +2,15 @@ import { Chess } from 'chess.js'
 import type { PositionEngine } from '../engine/uci'
 import { gameAccuracy, moveAccuracy } from './accuracy'
 import { classifyMove } from './classify'
+import { describeLine } from './lines'
 import { LABEL_ORDER, type LabelKey } from './labels'
 import type { OpeningBook } from './openings'
 import { estimateRating, MIN_MOVES_FOR_RATING } from './rating'
 import type { GameReview, MoveReview, PositionEval, SideSummary } from './types'
 import { formatScore, negate, scoreToCp, winPercent } from './winpct'
+
+/** How many moves of each engine line to keep (half-moves). */
+const LINE_LENGTH = 10
 
 export interface AnalyseOptions {
   depth: number
@@ -53,6 +57,13 @@ export async function evaluatePosition(fen: string, engine: PositionEngine, dept
   return { fen, lines, whiteWin: best.whiteWin, whiteCp: scoreToCp(best.score), display: formatScore(best.score) }
 }
 
+/** Recomputes win% from the stored engine scores (so curve changes apply to cached analysis). */
+function refreshWinPercent(p: PositionEval): PositionEval {
+  if (p.terminal || p.lines.length === 0) return p
+  const lines = p.lines.map((l) => ({ ...l, whiteWin: winPercent(l.score) }))
+  return { ...p, lines, whiteWin: lines[0].whiteWin }
+}
+
 /** Converts a UCI line to SAN, stopping at the first illegal move. */
 export function uciLineToSan(fen: string, pv: string[], max = 6): string[] {
   const c = new Chess(fen)
@@ -72,14 +83,20 @@ export async function analyseGame(
   pgn: string,
   engine: PositionEngine,
   book: OpeningBook,
-  { depth, onProgress, signal }: AnalyseOptions,
+  options: AnalyseOptions,
 ): Promise<GameReview> {
-  const game = parseGame(pgn)
-  const headers = game.getHeaders()
-  const history = game.history({ verbose: true })
-  const fens = [history[0].before, ...history.map((m) => m.after)]
+  const positions = await evaluateGame(pgn, engine, options)
+  return buildReview(pgn, positions, book, options.depth)
+}
 
-  // 1) Engine pass: evaluate every position (start + after each move)
+/** Step 1 – the slow part: run the engine on every position (start + after each move). */
+export async function evaluateGame(
+  pgn: string,
+  engine: PositionEngine,
+  { depth, onProgress, signal }: AnalyseOptions,
+): Promise<PositionEval[]> {
+  const history = parseGame(pgn).history({ verbose: true })
+  const fens = [history[0].before, ...history.map((m) => m.after)]
   await engine.newGame()
   const positions: PositionEval[] = []
   for (let i = 0; i < fens.length; i++) {
@@ -87,12 +104,26 @@ export async function analyseGame(
     positions.push(await evaluatePosition(fens[i], engine, depth))
     onProgress?.(i + 1, fens.length)
   }
+  return positions
+}
 
-  // 2) Label every move
+/**
+ * Step 2 – the fast part: label every move and summarise, from engine results.
+ * Pure function, so calibration can re-run it with new thresholds instantly.
+ */
+export function buildReview(pgn: string, rawPositions: PositionEval[], book: OpeningBook, depth: number): GameReview {
+  const positions = rawPositions.map(refreshWinPercent)
+  const game = parseGame(pgn)
+  const headers = game.getHeaders()
+  const history = game.history({ verbose: true })
+  const fens = [history[0].before, ...history.map((m) => m.after)]
+
+  // Label every move
   const moves: MoveReview[] = []
   let inBook = true
   let opening: string | undefined
   let previousLoss = 0
+  let previousWinBefore: number | null = null
 
   history.forEach((m, i) => {
     const before = positions[i]
@@ -120,9 +151,10 @@ export async function analyseGame(
     }
 
     const prev = history[i - 1]
+    const board = new Chess(m.before)
     const label = classifyMove({
       inBook,
-      legalMoveCount: new Chess(m.before).moves().length,
+      legalMoveCount: board.moves().length,
       playedUci: uci,
       bestUci: best?.uci ?? null,
       winBefore,
@@ -138,9 +170,14 @@ export async function analyseGame(
       previousCaptureSquare: prev?.captured ? prev.to : null,
       to: m.to,
       previousOpponentLoss: previousLoss,
+      previousOpponentWinBefore: previousWinBefore,
+      inCheck: board.isCheck(),
     })
 
     const loss = Math.max(0, winBefore - winAfter)
+    const reply = after.lines[0]
+    const bestLine = best ? uciLineToSan(m.before, best.pv, LINE_LENGTH) : []
+    const replyLine = reply ? uciLineToSan(m.after, reply.pv, LINE_LENGTH) : []
     moves.push({
       ply: i + 1,
       moveNumber: Number(m.before.split(' ')[5]),
@@ -159,22 +196,25 @@ export async function analyseGame(
       accuracy: moveAccuracy(winBefore, winAfter),
       bestUci: best?.uci ?? null,
       bestSan: best ? (uciLineToSan(m.before, [best.uci], 1)[0] ?? null) : null,
-      bestLine: best ? uciLineToSan(m.before, best.pv, 8) : [],
-      replyLine: after.lines[0] ? uciLineToSan(m.after, after.lines[0].pv, 6) : [],
+      bestLine,
+      bestLineEval: best ? formatScore(best.score) : undefined,
+      bestLineOutcome: best ? describeLine(m.before, bestLine, best.score) : undefined,
+      replyLine,
+      replyLineEval: reply ? formatScore(reply.score) : undefined,
+      // counted from *before* the move, so a sacrifice + its consequences add up
+      replyLineOutcome: reply ? describeLine(m.before, [m.san, ...replyLine], reply.score) : undefined,
       opening: inBook ? opening : undefined,
     })
     previousLoss = loss
+    previousWinBefore = winBefore
   })
 
   // 3) Per-side summary
-  const whiteWins = positions.map((p) => p.whiteWin)
-  const accs = moves.map((mv) => mv.accuracy)
-  const whiteStarts = history[0].color === 'w'
   const summarise = (color: 'w' | 'b'): SideSummary => {
     const own = moves.filter((mv) => mv.color === color)
     const counts = Object.fromEntries(LABEL_ORDER.map((k) => [k, 0])) as Record<LabelKey, number>
     for (const mv of own) counts[mv.label]++
-    const accuracy = gameAccuracy(whiteWins, accs, color, whiteStarts)
+    const accuracy = gameAccuracy(own.map((mv) => mv.accuracy))
     const acpl = own.length ? own.reduce((s, mv) => s + mv.cpLoss, 0) / own.length : 0
     const nonBook = own.filter((mv) => mv.label !== 'book' && mv.label !== 'forced').length
     return {
@@ -182,7 +222,7 @@ export async function analyseGame(
       rating: color === 'w' ? headers.WhiteElo : headers.BlackElo,
       accuracy,
       acpl,
-      estimatedRating: estimateRating(accuracy, acpl),
+      estimatedRating: estimateRating(accuracy),
       reliable: nonBook >= MIN_MOVES_FOR_RATING,
       counts,
     }

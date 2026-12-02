@@ -1,0 +1,48 @@
+{
+  "id": "2026-12-01-salah_fathy-vs-MagnusRLoken",
+  "source": "chess.com",
+  "notes": "10 min, Dutch Defense. Reference from Chess.com Game Review. Move labels are the ones visible in the move list (plies after 38...Bxf6 show no icons, so those are unknown). Inaccuracies come from the PGN's ?! annotations.",
+  "pgn": "[Event \"Live Chess\"]\n[Site \"Chess.com\"]\n[Date \"2026.12.01\"]\n[White \"salah_fathy\"]\n[Black \"MagnusRLoken\"]\n[Result \"0-1\"]\n[WhiteElo \"738\"]\n[BlackElo \"742\"]\n[TimeControl \"600\"]\n\n1. d4 f5 2. e3 Nf6 3. c3 g6 4. Bd3 Bg7 5. Ne2 O-O 6. O-O d6 7. Qb3+ Kh8 8. Nd2 Nbd7 9. Nf3 e5 10. Ng5 Qe7 11. f4 e4 12. Bc4 c6 13. Nf7+ Rxf7 14. Bxf7 d5 15. Bxg6 hxg6 16. h3 b6 17. Qd1 Ba6 18. Re1 c5 19. Ng3 cxd4 20. exd4 Re8 21. Be3 Nh5 22. Nxh5 gxh5 23. Qxh5+ Kg8 24. Qxf5 Nf6 25. g4 Qd6 26. g5 Nd7 27. h4 Rf8 28. Qg4 b5 29. b4 Bc8 30. Qg3 Nb6 31. h5 Nc4 32. h6 Nxe3 33. Rxe3 Bh8 34. a4 a6 35. a5 Rxf4 36. Rf1 Rg4 37. Qxg4 Bxg4 38. Rf6 Bxf6 39. gxf6 Qxf6 40. Kh2 Qxh6+ 41. Kg3 Qxe3+ 42. Kxg4 Qxc3 43. Kf5 Qxb4 44. Ke5 Qxa5 45. Kxd5 b4+ 46. Kxe4 b3 47. d5 b2 48. d6 b1=Q+ 49. Kd4 Qa4+ 50. Kd5 Qf5# 0-1",
+  "reference": {
+    "white": {
+      "accuracy": 59.8,
+      "gameRating": 350,
+      "counts": { "brilliant": 0, "great": 3, "book": 1, "best": 12, "excellent": 12, "good": 8, "inaccuracy": 4, "mistake": 7, "miss": 1, "blunder": 2 }
+    },
+    "black": {
+      "accuracy": 69.6,
+      "gameRating": 950,
+      "counts": { "brilliant": 1, "great": 3, "book": 1, "best": 22, "excellent": 8, "good": 7, "inaccuracy": 1, "mistake": 2, "miss": 4, "blunder": 1 }
+    },
+    "moves": {
+      "2": "book",
+      "16": "inaccuracy",
+      "17": "inaccuracy",
+      "21": "mistake",
+      "25": "inaccuracy",
+      "26": "brilliant",
+      "30": "best",
+      "35": "mistake",
+      "38": "mistake",
+      "39": "mistake",
+      "42": "blunder",
+      "43": "great",
+      "47": "great",
+      "50": "mistake",
+      "51": "great",
+      "53": "mistake",
+      "57": "mistake",
+      "63": "mistake",
+      "64": "great",
+      "66": "miss",
+      "67": "miss",
+      "68": "miss",
+      "69": "blunder",
+      "70": "great",
+      "71": "blunder",
+      "72": "great",
+      "75": "mistake",
+      "76": "best"
+    }
+  }
+}
